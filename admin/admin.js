@@ -5,7 +5,7 @@ const img='image/jpeg,image/png,image/webp',vid='video/mp4,video/webm';
 const T={
 Products:{t:'products',r:'content',o:'sort',f:{name:'text',category:['fibre','special','value'],description:'area',counts:'area',image_url:img,sort:'number',published:'check'}},
 'Photo Gallery':{t:'media_gallery',r:'content',type:'photo',f:{title:'text',description:'area',category:CAT,file_url:img,published:'check'}},
-'Video Gallery':{t:'media_gallery',r:'content',type:'video',f:{title:'text',description:'area',category:CAT,file_url:vid,thumb_url:img,published:'check'}},
+'Video Gallery':{t:'media_gallery',r:'content',type:'video',f:{title:'text',description:'area',category:[...CAT,'About Section'],file_url:vid,thumb_url:img,published:'check'}},
 Brochures:{t:'brochures',r:'content',f:{title:'text',description:'area',file_url:'application/pdf',cover_url:img,published:'check'}},
 'Website Content':{t:'website_content',r:'content',f:{key:['hero_title','hero_text','about_text','sustainability_text'],value:'area',published:'check'}},
 'Admin Users':{t:'admin_profiles',r:'super',fixed:1,f:{email:'readonly',role:['super','content','enquiry'],active:'check'}}};
