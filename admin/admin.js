@@ -15,8 +15,9 @@ async function q(x){const{data,error}=await x;if(error){alert(error.message);thr
 function modal(html,save){dlg.innerHTML=`<form>${html}<p id="prog"></p>${save?'<button>Save</button>':''}<button type="button" id="x">Close</button></form>`;dlg.showModal();$('#x').onclick=()=>dlg.close();
 dlg.querySelector('form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{await save(e.target);dlg.close()}catch(err){$('#prog').textContent=err.message}b.disabled=false}}
 const field=(k,type,v)=>{const a=`name="${k}"`;return `<label>${k.replace('_url','').replace('_',' ')}`+(Array.isArray(type)?`<select ${a}>${type.map(o=>`<option ${o==v?'selected':''}>${o}</option>`).join('')}</select>`:type=='area'?`<textarea ${a}>${h(v)}</textarea>`:type=='check'?`<input type="checkbox" ${a} ${v?'checked':''}>`:type.includes('/')?`<input type="file" ${a} accept="${type}">${v?'<small>Choose a file only to replace the current one</small>':''}`:`<input ${a} type="${type}" value="${h(v)}" ${type=='readonly'?'readonly':''}>`)+'</label>'};
-async function upload(file,accept){const max=file.type.startsWith('video')?50:file.type=='application/pdf'?20:5;
-if(!accept.split(',').includes(file.type)||file.size>max*1048576)throw Error(`${file.name}: wrong type or over ${max} MB`);
+function check(file,accept){const max=file.type.startsWith('video')?50:file.type=='application/pdf'?20:5;
+if(!accept.split(',').includes(file.type)||file.size>max*1048576)throw Error(`${file.name}: wrong type or over ${max} MB`)}
+async function upload(file,accept){check(file,accept);
 const path=crypto.randomUUID()+'.'+file.name.split('.').pop().toLowerCase(),{data}=await db.auth.getSession();
 await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('POST',`${CFG.url}/storage/v1/object/media/${path}`);x.setRequestHeader('Authorization','Bearer '+data.session.access_token);x.setRequestHeader('apikey',CFG.key);x.setRequestHeader('Content-Type',file.type);
 x.upload.onprogress=e=>$('#prog').textContent=`Uploading ${file.name}: ${Math.round(e.loaded/e.total*100)}%`;x.onload=()=>x.status<300?ok():no(Error(x.responseText));x.onerror=()=>no(Error('Network error'));x.send(file)});
@@ -28,6 +29,7 @@ const edit=r=>{const multi=c.type=='photo'&&!r.id;modal(Object.entries(c.f).map(
 for(const[k,t]of Object.entries(c.f)){const el=f.elements[k];if(typeof t=='string'&&t.includes('/'))files[k]=[...el.files];else if(t=='check')v[k]=el.checked;else if(t!='readonly')v[k]=t=='number'?+el.value:el.value}
 if(c.type)v.type=c.type;if('title' in c.f&&!v.title.trim())throw Error('Title is required');
 const batch=multi&&files.file_url.length?files.file_url:[null];
+for(const k in files)for(const file of files[k])check(file,c.f[k]);
 for(const[n,one]of batch.entries()){const row={...v};if(batch.length>1)row.title=`${v.title} ${n+1}`;
 for(const k in files){const file=k=='file_url'&&one||files[k][0];if(file)row[k]=await upload(file,c.f[k]);else if(k=='file_url'&&!r.id)throw Error('Choose a file')}
 await q(r.id?db.from(c.t).update(row).eq('id',r.id):db.from(c.t).insert(row))}
