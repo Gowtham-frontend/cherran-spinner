@@ -23,7 +23,7 @@ await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('POST',`${CFG.ur
 x.upload.onprogress=e=>$('#prog').textContent=`Uploading ${file.name}: ${Math.round(e.loaded/e.total*100)}%`;x.onload=()=>x.status<300?ok():no(Error(x.responseText));x.onerror=()=>no(Error('Network error'));x.send(file)});
 return db.storage.from('media').getPublicUrl(path).data.publicUrl}
 const stored=u=>u?.split('/object/public/media/')[1];
-async function list(name){const c=T[name];let s=db.from(c.t).select('*').order(c.o||'created_at');if(c.t=='website_content')s=db.from(c.t).select('*').order('id');if(c.type)s=s.eq('type',c.type);const rows=await q(s),first=Object.keys(c.f)[0];
+async function list(name){const c=T[name];let s=db.from(c.t).select('*').order(c.o||'created_at');if(c.t=='website_content')s=db.from(c.t).select('*').order('id');if(c.type)s=s.eq('type',c.type);let rows=await q(s);if(c.t=='website_content')rows=rows.filter(r=>!r.key.startsWith('img_'));const first=Object.keys(c.f)[0];
 main.innerHTML=`<h2>${name}</h2>${c.fixed?'<p>Invite users in Supabase → Authentication, then set role and activate here.</p>':'<button id="add">Add new</button>'}<div class="scroll"><table>${rows.map((r,i)=>`<tr><td>${h(r[first])}</td><td>${(c.fixed?r.active:r.published)?c.fixed?'Active':'Published':'Hidden'}</td><td><button data-e="${i}">Edit</button>${c.fixed?'':`<button class="del" data-d="${i}">Delete</button>`}</td></tr>`).join('')||'<tr><td>Nothing here yet.</td></tr>'}</table></div>`;
 const edit=r=>{const multi=c.type=='photo'&&!r.id;modal(Object.entries(c.f).map(([k,t])=>field(k,t,r[k])).join(''),async f=>{const v={},files={};
 for(const[k,t]of Object.entries(c.f)){const el=f.elements[k];if(typeof t=='string'&&t.includes('/'))files[k]=[...el.files];else if(t=='check')v[k]=el.checked;else if(t!='readonly')v[k]=t=='number'?+el.value:el.value}
@@ -36,6 +36,14 @@ await q(r.id?db.from(c.t).update(row).eq('id',r.id):db.from(c.t).insert(row))}
 list(name)});if(multi)dlg.querySelector('[name=file_url]').multiple=true};
 if($('#add'))$('#add').onclick=()=>edit({});
 main.querySelector('table').onclick=async e=>{const d=e.target.dataset;if(d.e)edit(rows[d.e]);if(d.d&&confirm('Delete this item?')){const r=rows[d.d];await q(db.from(c.t).delete().eq('id',r.id));const old=[r.file_url,r.image_url,r.thumb_url,r.cover_url].map(stored).filter(Boolean);if(old.length)await db.storage.from('media').remove(old);list(name)}}}
+async function photos(){const rows=await q(db.from('website_content').select('*')),row=k=>rows.find(r=>r.key==k);
+const view=u=>/\.(mp4|webm)$/i.test(u)?`<video src="${h(u)}" width="120" muted></video>`:`<img src="${h(u)}" width="120" alt="">`;
+main.innerHTML=`<h2>Site Photos</h2><p>Yarn catalogue photos are under Products.</p><div class="scroll"><table>${SLOTS.map(([k,label,src])=>`<tr><td>${view(row(k)?.value||'../'+src)}</td><td>${label}</td><td><button data-c="${k}">Change</button>${row(k)?`<button class="del" data-r="${k}">Reset to original</button>`:''}</td></tr>`).join('')}</table></div>`;
+const drop=async u=>{const p=stored(u);if(p)await db.storage.from('media').remove([p])};
+main.querySelector('table').onclick=async e=>{const d=e.target.dataset,k=d.c||d.r;if(!k)return;const old=row(k);
+if(d.r&&confirm('Show the original picture again?')){await q(db.from('website_content').delete().eq('id',old.id));await drop(old.value);photos()}
+if(d.c){const accept=k=='img_about'?img+','+vid:img;modal(field('file',accept,''),async f=>{const file=f.elements.file.files[0];if(!file)throw Error('Choose a file');
+const v={key:k,value:await upload(file,accept),published:true};await q(old?db.from('website_content').update(v).eq('id',old.id):db.from('website_content').insert(v));if(old)await drop(old.value);photos()})}}}
 async function enquiries(){const rows=await q(db.from('enquiries').select('*').order('created_at',{ascending:false}).limit(1000));
 main.innerHTML=`<h2>Enquiries</h2><input id="s" placeholder="Search name, company, email, phone"><select id="st"><option value="">All statuses</option>${ST.map(x=>`<option>${x}</option>`).join('')}</select><input id="yt" placeholder="Yarn type"><label>From<input type="date" id="from"></label><label>To<input type="date" id="to"></label><button id="csv">Export CSV</button><div class="scroll"><table id="tb"></table></div>`;
 let shown=rows;const draw=()=>{const v=i=>$('#'+i).value.toLowerCase(),day=r=>new Date(r.created_at).toLocaleDateString('en-CA');
@@ -57,6 +65,7 @@ main.innerHTML=out}
 me=(await db.from('admin_profiles').select('*').eq('id',session.user.id).maybeSingle()).data;
 if(!me?.active){await db.auth.signOut();main.textContent='This account is not active. Ask a Super Admin.';return}
 const pages={Dashboard:dash,...(can('enquiry')&&{Enquiries:enquiries})};for(const n in T)if(can(T[n].r))pages[n]=()=>list(n);
+if(can('content'))pages['Site Photos']=photos;
 pages.Settings=()=>{main.innerHTML='<h2>Change password</h2><button id="cp">Set new password</button>';$('#cp').onclick=()=>modal(field('password','password',''),async f=>{const{error}=await db.auth.updateUser({password:f.elements.password.value});if(error)throw error})};
 pages.Logout=async()=>{await db.auth.signOut();location.replace('login/')};
 $('#nav').innerHTML=Object.keys(pages).map(n=>`<button>${n}</button>`).join('');$('#nav').onclick=e=>pages[e.target.textContent]?.();dash();
